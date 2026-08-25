@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>世界国旗アトラス ― 国連加盟国選択マップ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: #05121a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .waa-root {
+    --bg-deep: #0a1620;
+    --land: #d9cda3;
+    --land-line: #756a45;
+    --grat: #23485a;
+    --brass: #c89b3c;
+    --brass-soft: #a9822f;
+    --coral: #d9603b;
+    --parchment: #f3ead3;
+    --parchment-2: #ece0c4;
+    --ink: #211a10;
+    --ink-soft: #5c5240;
+    font-family: 'Inter', system-ui, sans-serif;
+    display: flex;
+    width: 100%;
+    max-width: 1280px;
+    height: 90vh;
+    max-height: 780px;
+    background: var(--bg-deep);
+    color: var(--ink);
+    overflow: hidden;
+    border-radius: 14px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+  }
+  @media (max-width: 820px) {
+    body { padding: 0; }
+    .waa-root { flex-direction: column; height: 100vh; max-height: none; border-radius: 0; }
+  }
+
+  /* ---- サイドパネル ---- */
+  .waa-panel {
+    width: 380px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, var(--parchment) 0%, var(--parchment-2) 100%);
+    border-right: 1px solid var(--brass);
+    padding: 26px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    overflow-y: auto;
+  }
+  @media (max-width: 820px) {
+    .waa-panel { width: 100%; border-right: none; border-bottom: 1px solid var(--brass); max-height: 60vh; }
+  }
+
+  .waa-eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--brass-soft);
+  }
+  .waa-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 22px;
+    line-height: 1.25;
+    margin: 2px 0 0;
+  }
+
+  /* ---- 検索コンボボックス ---- */
+  .waa-search-wrap { position: relative; }
+  .waa-search-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .waa-search-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    display: block;
+  }
+  .waa-sort-toggle {
+    display: inline-flex;
+    border: 1px solid var(--brass);
+    border-radius: 999px;
+    overflow: hidden;
+    background: #fffdf7;
+  }
+  .waa-sort-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .waa-sort-btn + .waa-sort-btn { border-left: 1px solid var(--brass); }
+  .waa-sort-btn.active {
+    background: var(--brass);
+    color: #241b06;
+    font-weight: 600;
+  }
+  .waa-search-input {
+    width: 100%;
+    border: 1px solid var(--brass);
+    background: #fffdf7;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: 'Inter', sans-serif;
+    color: var(--ink);
+    outline: none;
+  }
+  .waa-search-input:focus { box-shadow: 0 0 0 3px rgba(200,155,60,0.25); }
+  .waa-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: min(420px, 60vh);
+    overflow-y: auto;
+    background: #fffdf7;
+    border: 1px solid var(--brass);
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    z-index: 20;
+    display: none;
+  }
+  .waa-dropdown.open { display: block; }
+  .waa-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .waa-option:hover, .waa-option.active { background: rgba(200,155,60,0.18); }
+  .waa-option-flag { font-size: 18px; }
+  .waa-option-en { color: var(--ink-soft); font-size: 12px; font-family: 'IBM Plex Mono', monospace; margin-left: auto; }
+  .waa-empty { padding: 12px; font-size: 13px; color: var(--ink-soft); }
+
+  /* ---- 選択国カード ---- */
+  .waa-card {
+    display: none;
+    border: 1px solid var(--brass);
+    border-radius: 10px;
+    background: rgba(255,253,247,0.55);
+    padding: 20px;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .waa-card.show { display: flex; }
+  .waa-card-header { display: flex; align-items: center; gap: 14px; }
+  .waa-flag { font-size: 54px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.25)); }
+  .waa-name-en {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+  .waa-name-ja {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 24px;
+    line-height: 1.2;
+  }
+  .waa-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-top: 1px dashed rgba(33,26,16,0.25);
+    padding-top: 10px;
+    font-size: 13px;
+  }
+  .waa-row-label { color: var(--ink-soft); }
+  .waa-row-value { font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
+
+  .waa-links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .waa-link-btn {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--ink);
+    text-decoration: none;
+    border: 1px solid var(--brass);
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: rgba(255,253,247,0.7);
+    transition: background 0.15s ease;
+  }
+  .waa-link-btn:hover { background: rgba(200,155,60,0.25); }
+
+  .waa-placeholder {
+    border: 1px dashed var(--brass);
+    border-radius: 10px;
+    padding: 28px 20px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .waa-placeholder.hide { display: none; }
+
+  /* ---- 国歌プレイヤー ---- */
+  .waa-anthem { display: flex; flex-direction: column; gap: 10px; }
+  .waa-play-btn {
+    border: 1px solid var(--brass);
+    background: linear-gradient(180deg, #d8b45c, var(--brass-soft));
+    color: #241b06;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+  }
+  .waa-play-btn:hover { filter: brightness(1.05); }
+  .waa-play-btn:disabled { opacity: 0.6; cursor: default; }
+  .waa-anthem-status { font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; display: none; }
+  .waa-anthem-status.show { display: block; }
+  .waa-anthem-title { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; color: var(--ink-soft); word-break: break-word; }
+  .waa-anthem-result { display: none; }
+  .waa-anthem-result.show { display: block; }
+  audio.waa-audio { width: 100%; height: 34px; display: none; }
+  audio.waa-audio.show { display: block; }
+
+  .waa-source-note {
+    margin-top: auto;
+    font-size: 11px;
+    color: var(--ink-soft);
+    line-height: 1.6;
+    border-top: 1px solid rgba(33,26,16,0.15);
+    padding-top: 12px;
+  }
+
+  /* ---- 地図エリア ---- */
+  .waa-map-area {
+    flex: 1;
+    position: relative;
+    background: radial-gradient(ellipse at 50% 30%, #0f2a38 0%, var(--bg-deep) 75%);
+  }
+  .waa-map-svg { width: 100%; height: 100%; display: block; }
+  .waa-land { fill: var(--land); stroke: var(--land-line); stroke-width: 0.9; }
+  .waa-land.highlight { fill: var(--coral); stroke: #fff2ec; stroke-width: 1.4; transition: fill 0.5s ease; }
+  .waa-grat { fill: none; stroke: var(--grat); stroke-width: 0.6; }
+  .waa-outline { fill: none; stroke: var(--brass); stroke-width: 1.4; opacity: 0.85; }
+
+  .waa-crosshair { stroke: var(--brass); stroke-width: 1.2; stroke-dasharray: 3 4; opacity: 0.75; }
+  .waa-pin-ring {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 2.2;
+    opacity: 0.85;
+    transform-origin: center;
+    animation: waa-pulse 2.2s ease-out infinite;
+  }
+  .waa-pin-dot { fill: #1b2a2e; stroke: #ffffff; stroke-width: 2; }
+  @keyframes waa-pulse {
+    0% { r: 4; opacity: 0.7; }
+    100% { r: 22; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .waa-pin-ring { animation: none; opacity: 0.35; }
+  }
+
+  .waa-map-caption {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: #7ea3b0;
+    background: rgba(11,29,38,0.6);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(200,155,60,0.25);
+    display: none;
+  }
+  .waa-map-caption.show { display: block; }
+  .waa-map-notice {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: #e0b98a;
+    background: rgba(11,29,38,0.7);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(217,96,59,0.4);
+    display: none;
+  }
+  .waa-map-notice.show { display: block; }
+</style>
+</head>
+<body>
+
+<div class="waa-root" id="waaRoot">
+
+  <!-- ============================ サイドパネル ============================ -->
+  <aside class="waa-panel">
+    <div>
+      <div class="waa-eyebrow">United Nations · 193 Member States</div>
+      <h1 class="waa-title">世界国旗アトラス</h1>
+    </div>
+
+    <div class="waa-search-wrap">
+      <div class="waa-search-label-row">
+        <label class="waa-search-label" for="waaSearch">国名・首都で検索</label>
+        <div class="waa-sort-toggle" role="group" aria-label="並び順">
+          <button type="button" class="waa-sort-btn active" id="waaSortJa">カタカナ順</button>
+          <button type="button" class="waa-sort-btn" id="waaSortEn">アルファベット順</button>
+        </div>
+      </div>
+      <input id="waaSearch" class="waa-search-input" type="text" placeholder="例: 日本 / Japan / 東京" autocomplete="off">
+      <div class="waa-dropdown" id="waaDropdown"></div>
+    </div>
+
+    <div class="waa-placeholder" id="waaPlaceholder">
+      国を選択すると、メルカトル図法の世界地図上に位置が表示され、
+      国旗・首都を確認し、国歌の再生を試すことができます。
+    </div>
+
+    <div class="waa-card" id="waaCard">
+      <div class="waa-card-header">
+        <div class="waa-flag" id="waaFlag"></div>
+        <div>
+          <div class="waa-name-en" id="waaNameEn"></div>
+          <div class="waa-name-ja" id="waaNameJa"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="waa-row"><span class="waa-row-label">首都</span><span class="waa-row-value" id="waaCapital"></span></div>
+        <div class="waa-row"><span class="waa-row-label">座標</span><span class="waa-row-value" id="waaCoords"></span></div>
+        <div class="waa-row"><span class="waa-row-label">国コード</span><span class="waa-row-value" id="waaIso"></span></div>
+      </div>
+
+      <div class="waa-links">
+        <a class="waa-link-btn" id="waaLinkWiki" target="_blank" rel="noopener noreferrer">Wikipediaで見る</a>
+        <a class="waa-link-btn" id="waaLinkGov" target="_blank" rel="noopener noreferrer">公式サイトを検索</a>
+        <a class="waa-link-btn" id="waaLinkEmbassy" target="_blank" rel="noopener noreferrer">在日大使館を検索</a>
+      </div>
+
+      <div class="waa-anthem">
+        <button class="waa-play-btn" id="waaPlayBtn">♪ 国歌を再生</button>
+        <div class="waa-anthem-status" id="waaAnthemStatus"></div>
+        <div class="waa-anthem-result" id="waaAnthemResult">
+          <div class="waa-anthem-title" id="waaAnthemTitle"></div>
+          <button class="waa-play-btn" id="waaAnthemReset" style="margin-top:10px;">別の音源を探す</button>
+        </div>
+        <audio class="waa-audio" id="waaAudio" controls></audio>
+      </div>
+    </div>
+
+    <div class="waa-source-note">
+      地図データ: Natural Earth (via world-atlas) ／ 国歌音源: Wikimedia Commons を検索して再生します。
+      収録がない国もあります。
+    </div>
+  </aside>
+
+  <!-- ============================== 地図エリア ============================== -->
+  <div class="waa-map-area">
+    <div class="waa-map-notice" id="waaMapNotice">海岸線データを読み込めなかったため、経緯線のみ表示しています。位置(ピン)は正常に表示されます。</div>
+    <svg class="waa-map-svg" id="waaSvg" viewBox="0 0 960 500" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="waa-map-caption" id="waaMapCaption"></div>
+  </div>
+</div>
+
+<script>
+/* ---------------------------------------------------------------------- */
+/* データ: 国連加盟193か国 (日本語名 / 英語名 / 首都 / ISO2 / 緯度経度)      */
+/* ---------------------------------------------------------------------- */
+const COUNTRIES = [
+  {ja:"アルジェリア",en:"Algeria",capital:"アルジェ",iso2:"DZ",lat:36.75,lng:3.06},
+  {ja:"アンゴラ",en:"Angola",capital:"ルアンダ",iso2:"AO",lat:-8.84,lng:13.23},
+  {ja:"ベナン",en:"Benin",capital:"ポルトノボ",iso2:"BJ",lat:6.50,lng:2.60},
+  {ja:"ボツワナ",en:"Botswana",capital:"ハボローネ",iso2:"BW",lat:-24.66,lng:25.91},
+  {ja:"ブルキナファソ",en:"Burkina Faso",capital:"ワガドゥグー",iso2:"BF",lat:12.37,lng:-1.53},
+  {ja:"ブルンジ",en:"Burundi",capital:"ギテガ",iso2:"BI",lat:-3.43,lng:29.93},
+  {ja:"カーボベルデ",en:"Cabo Verde",capital:"プライア",iso2:"CV",lat:14.93,lng:-23.51,alt:["Cape Verde"]},
+  {ja:"カメルーン",en:"Cameroon",capital:"ヤウンデ",iso2:"CM",lat:3.87,lng:11.52},
+  {ja:"中央アフリカ共和国",en:"Central African Republic",capital:"バンギ",iso2:"CF",lat:4.37,lng:18.56,alt:["Central African Rep."]},
+  {ja:"チャド",en:"Chad",capital:"ンジャメナ",iso2:"TD",lat:12.11,lng:15.03},
+  {ja:"コモロ",en:"Comoros",capital:"モロニ",iso2:"KM",lat:-11.70,lng:43.26},
+  {ja:"コンゴ共和国",en:"Congo",capital:"ブラザビル",iso2:"CG",lat:-4.27,lng:15.28,alt:["Republic of the Congo"]},
+  {ja:"コンゴ民主共和国",en:"Democratic Republic of the Congo",capital:"キンシャサ",iso2:"CD",lat:-4.32,lng:15.31,alt:["Dem. Rep. Congo","DR Congo"]},
+  {ja:"ジブチ",en:"Djibouti",capital:"ジブチ市",iso2:"DJ",lat:11.59,lng:43.15},
+  {ja:"エジプト",en:"Egypt",capital:"カイロ",iso2:"EG",lat:30.04,lng:31.24},
+  {ja:"赤道ギニア",en:"Equatorial Guinea",capital:"マラボ",iso2:"GQ",lat:3.75,lng:8.78,alt:["Eq. Guinea"]},
+  {ja:"エリトリア",en:"Eritrea",capital:"アスマラ",iso2:"ER",lat:15.32,lng:38.93},
+  {ja:"エスワティニ",en:"Eswatini",capital:"ムババーネ",iso2:"SZ",lat:-26.32,lng:31.13,alt:["Swaziland","eSwatini"]},
+  {ja:"エチオピア",en:"Ethiopia",capital:"アディスアベバ",iso2:"ET",lat:9.03,lng:38.74},
+  {ja:"ガボン",en:"Gabon",capital:"リーブルビル",iso2:"GA",lat:0.39,lng:9.45},
+  {ja:"ガンビア",en:"Gambia",capital:"バンジュール",iso2:"GM",lat:13.45,lng:-16.58},
+  {ja:"ガーナ",en:"Ghana",capital:"アクラ",iso2:"GH",lat:5.60,lng:-0.19},
+  {ja:"ギニア",en:"Guinea",capital:"コナクリ",iso2:"GN",lat:9.51,lng:-13.71},
+  {ja:"ギニアビサウ",en:"Guinea-Bissau",capital:"ビサウ",iso2:"GW",lat:11.86,lng:-15.60},
+  {ja:"コートジボワール",en:"Ivory Coast",capital:"ヤムスクロ",iso2:"CI",lat:6.83,lng:-5.29,alt:["Côte d'Ivoire","Cote d'Ivoire"]},
+  {ja:"ケニア",en:"Kenya",capital:"ナイロビ",iso2:"KE",lat:-1.29,lng:36.82},
+  {ja:"レソト",en:"Lesotho",capital:"マセル",iso2:"LS",lat:-29.31,lng:27.48},
+  {ja:"リベリア",en:"Liberia",capital:"モンロビア",iso2:"LR",lat:6.30,lng:-10.80},
+  {ja:"リビア",en:"Libya",capital:"トリポリ",iso2:"LY",lat:32.89,lng:13.19},
+  {ja:"マダガスカル",en:"Madagascar",capital:"アンタナナリボ",iso2:"MG",lat:-18.88,lng:47.51},
+  {ja:"マラウイ",en:"Malawi",capital:"リロングウェ",iso2:"MW",lat:-13.96,lng:33.79},
+  {ja:"マリ",en:"Mali",capital:"バマコ",iso2:"ML",lat:12.65,lng:-8.00},
+  {ja:"モーリタニア",en:"Mauritania",capital:"ヌアクショット",iso2:"MR",lat:18.09,lng:-15.98},
+  {ja:"モーリシャス",en:"Mauritius",capital:"ポートルイス",iso2:"MU",lat:-20.16,lng:57.50},
+  {ja:"モロッコ",en:"Morocco",capital:"ラバト",iso2:"MA",lat:34.02,lng:-6.83},
+  {ja:"モザンビーク",en:"Mozambique",capital:"マプト",iso2:"MZ",lat:-25.97,lng:32.57},
+  {ja:"ナミビア",en:"Namibia",capital:"ウィントフック",iso2:"NA",lat:-22.57,lng:17.08},
+  {ja:"ニジェール",en:"Niger",capital:"ニアメ",iso2:"NE",lat:13.51,lng:2.11},
+  {ja:"ナイジェリア",en:"Nigeria",capital:"アブジャ",iso2:"NG",lat:9.08,lng:7.40},
+  {ja:"ルワンダ",en:"Rwanda",capital:"キガリ",iso2:"RW",lat:-1.94,lng:30.06},
+  {ja:"サントメ・プリンシペ",en:"Sao Tome and Principe",capital:"サントメ",iso2:"ST",lat:0.34,lng:6.73,alt:["São Tomé and Principe"]},
+  {ja:"セネガル",en:"Senegal",capital:"ダカール",iso2:"SN",lat:14.72,lng:-17.47},
+  {ja:"セーシェル",en:"Seychelles",capital:"ビクトリア",iso2:"SC",lat:-4.62,lng:55.45},
+  {ja:"シエラレオネ",en:"Sierra Leone",capital:"フリータウン",iso2:"SL",lat:8.48,lng:-13.23},
+  {ja:"ソマリア",en:"Somalia",capital:"モガディシュ",iso2:"SO",lat:2.04,lng:45.34},
+  {ja:"南アフリカ",en:"South Africa",capital:"プレトリア",iso2:"ZA",lat:-25.75,lng:28.19},
+  {ja:"南スーダン",en:"South Sudan",capital:"ジュバ",iso2:"SS",lat:4.85,lng:31.58,alt:["S. Sudan"]},
+  {ja:"スーダン",en:"Sudan",capital:"ハルツーム",iso2:"SD",lat:15.50,lng:32.56},
+  {ja:"タンザニア",en:"Tanzania",capital:"ドドマ",iso2:"TZ",lat:-6.16,lng:35.75},
+  {ja:"トーゴ",en:"Togo",capital:"ロメ",iso2:"TG",lat:6.13,lng:1.22},
+  {ja:"チュニジア",en:"Tunisia",capital:"チュニス",iso2:"TN",lat:36.81,lng:10.18},
+  {ja:"ウガンダ",en:"Uganda",capital:"カンパラ",iso2:"UG",lat:0.35,lng:32.58},
+  {ja:"ザンビア",en:"Zambia",capital:"ルサカ",iso2:"ZM",lat:-15.39,lng:28.32},
+  {ja:"ジンバブエ",en:"Zimbabwe",capital:"ハラレ",iso2:"ZW",lat:-17.83,lng:31.05},
+  {ja:"アフガニスタン",en:"Afghanistan",capital:"カブール",iso2:"AF",lat:34.53,lng:69.17},
+  {ja:"アルメニア",en:"Armenia",capital:"エレバン",iso2:"AM",lat:40.18,lng:44.51},
+  {ja:"アゼルバイジャン",en:"Azerbaijan",capital:"バクー",iso2:"AZ",lat:40.41,lng:49.87},
+  {ja:"バーレーン",en:"Bahrain",capital:"マナーマ",iso2:"BH",lat:26.23,lng:50.59},
+  {ja:"バングラデシュ",en:"Bangladesh",capital:"ダッカ",iso2:"BD",lat:23.81,lng:90.41},
+  {ja:"ブータン",en:"Bhutan",capital:"ティンプー",iso2:"BT",lat:27.47,lng:89.64},
+  {ja:"ブルネイ",en:"Brunei",capital:"バンダルスリブガワン",iso2:"BN",lat:4.94,lng:114.94},
+  {ja:"カンボジア",en:"Cambodia",capital:"プノンペン",iso2:"KH",lat:11.56,lng:104.92},
+  {ja:"中国",en:"China",capital:"北京",iso2:"CN",lat:39.90,lng:116.41},
+  {ja:"キプロス",en:"Cyprus",capital:"ニコシア",iso2:"CY",lat:35.19,lng:33.38},
+  {ja:"ジョージア",en:"Georgia",capital:"トビリシ",iso2:"GE",lat:41.72,lng:44.79},
+  {ja:"インド",en:"India",capital:"ニューデリー",iso2:"IN",lat:28.61,lng:77.21},
+  {ja:"インドネシア",en:"Indonesia",capital:"ジャカルタ",iso2:"ID",lat:-6.21,lng:106.85},
+  {ja:"イラン",en:"Iran",capital:"テヘラン",iso2:"IR",lat:35.69,lng:51.39},
+  {ja:"イラク",en:"Iraq",capital:"バグダッド",iso2:"IQ",lat:33.32,lng:44.36},
+  {ja:"イスラエル",en:"Israel",capital:"エルサレム",iso2:"IL",lat:31.77,lng:35.21},
+  {ja:"日本",en:"Japan",capital:"東京",iso2:"JP",lat:35.68,lng:139.65},
+  {ja:"ヨルダン",en:"Jordan",capital:"アンマン",iso2:"JO",lat:31.95,lng:35.93},
+  {ja:"カザフスタン",en:"Kazakhstan",capital:"アスタナ",iso2:"KZ",lat:51.18,lng:71.45},
+  {ja:"クウェート",en:"Kuwait",capital:"クウェート市",iso2:"KW",lat:29.38,lng:47.98},
+  {ja:"キルギス",en:"Kyrgyzstan",capital:"ビシュケク",iso2:"KG",lat:42.87,lng:74.59},
+  {ja:"ラオス",en:"Laos",capital:"ビエンチャン",iso2:"LA",lat:17.97,lng:102.60},
+  {ja:"レバノン",en:"Lebanon",capital:"ベイルート",iso2:"LB",lat:33.89,lng:35.50},
+  {ja:"マレーシア",en:"Malaysia",capital:"クアラルンプール",iso2:"MY",lat:3.14,lng:101.69},
+  {ja:"モルディブ",en:"Maldives",capital:"マレ",iso2:"MV",lat:4.17,lng:73.51},
+  {ja:"モンゴル",en:"Mongolia",capital:"ウランバートル",iso2:"MN",lat:47.89,lng:106.91},
+  {ja:"ミャンマー",en:"Myanmar",capital:"ネピドー",iso2:"MM",lat:19.76,lng:96.08},
+  {ja:"ネパール",en:"Nepal",capital:"カトマンズ",iso2:"NP",lat:27.72,lng:85.32},
+  {ja:"北朝鮮",en:"North Korea",capital:"平壌",iso2:"KP",lat:39.02,lng:125.75},
+  {ja:"オマーン",en:"Oman",capital:"マスカット",iso2:"OM",lat:23.59,lng:58.41},
+  {ja:"パキスタン",en:"Pakistan",capital:"イスラマバード",iso2:"PK",lat:33.68,lng:73.05},
+  {ja:"フィリピン",en:"Philippines",capital:"マニラ",iso2:"PH",lat:14.60,lng:120.98},
+  {ja:"カタール",en:"Qatar",capital:"ドーハ",iso2:"QA",lat:25.29,lng:51.53},
+  {ja:"サウジアラビア",en:"Saudi Arabia",capital:"リヤド",iso2:"SA",lat:24.71,lng:46.68},
+  {ja:"シンガポール",en:"Singapore",capital:"シンガポール",iso2:"SG",lat:1.35,lng:103.82},
+  {ja:"韓国",en:"South Korea",capital:"ソウル",iso2:"KR",lat:37.57,lng:126.98},
+  {ja:"スリランカ",en:"Sri Lanka",capital:"スリジャヤワルダナプラコッテ",iso2:"LK",lat:6.90,lng:79.86},
+  {ja:"シリア",en:"Syria",capital:"ダマスカス",iso2:"SY",lat:33.51,lng:36.28},
+  {ja:"タジキスタン",en:"Tajikistan",capital:"ドゥシャンベ",iso2:"TJ",lat:38.56,lng:68.79},
+  {ja:"タイ",en:"Thailand",capital:"バンコク",iso2:"TH",lat:13.75,lng:100.50},
+  {ja:"東ティモール",en:"Timor-Leste",capital:"ディリ",iso2:"TL",lat:-8.56,lng:125.57,alt:["East Timor"]},
+  {ja:"トルコ",en:"Turkey",capital:"アンカラ",iso2:"TR",lat:39.93,lng:32.85,alt:["Türkiye"]},
+  {ja:"トルクメニスタン",en:"Turkmenistan",capital:"アシガバット",iso2:"TM",lat:37.95,lng:58.38},
+  {ja:"アラブ首長国連邦",en:"United Arab Emirates",capital:"アブダビ",iso2:"AE",lat:24.45,lng:54.38},
+  {ja:"ウズベキスタン",en:"Uzbekistan",capital:"タシケント",iso2:"UZ",lat:41.30,lng:69.24},
+  {ja:"ベトナム",en:"Vietnam",capital:"ハノイ",iso2:"VN",lat:21.03,lng:105.85},
+  {ja:"イエメン",en:"Yemen",capital:"サナア",iso2:"YE",lat:15.35,lng:44.21},
+  {ja:"アルバニア",en:"Albania",capital:"ティラナ",iso2:"AL",lat:41.33,lng:19.82},
+  {ja:"アンドラ",en:"Andorra",capital:"アンドラ・ラ・ベリャ",iso2:"AD",lat:42.51,lng:1.52},
+  {ja:"オーストリア",en:"Austria",capital:"ウィーン",iso2:"AT",lat:48.21,lng:16.37},
+  {ja:"ベラルーシ",en:"Belarus",capital:"ミンスク",iso2:"BY",lat:53.90,lng:27.57},
+  {ja:"ベルギー",en:"Belgium",capital:"ブリュッセル",iso2:"BE",lat:50.85,lng:4.35},
+  {ja:"ボスニア・ヘルツェゴビナ",en:"Bosnia and Herzegovina",capital:"サラエボ",iso2:"BA",lat:43.86,lng:18.41,alt:["Bosnia and Herz."]},
+  {ja:"ブルガリア",en:"Bulgaria",capital:"ソフィア",iso2:"BG",lat:42.70,lng:23.32},
+  {ja:"クロアチア",en:"Croatia",capital:"ザグレブ",iso2:"HR",lat:45.81,lng:15.98},
+  {ja:"チェコ",en:"Czechia",capital:"プラハ",iso2:"CZ",lat:50.09,lng:14.42,alt:["Czech Republic","Czech Rep."]},
+  {ja:"デンマーク",en:"Denmark",capital:"コペンハーゲン",iso2:"DK",lat:55.68,lng:12.57},
+  {ja:"エストニア",en:"Estonia",capital:"タリン",iso2:"EE",lat:59.44,lng:24.75},
+  {ja:"フィンランド",en:"Finland",capital:"ヘルシンキ",iso2:"FI",lat:60.17,lng:24.94},
+  {ja:"フランス",en:"France",capital:"パリ",iso2:"FR",lat:48.86,lng:2.35},
+  {ja:"ドイツ",en:"Germany",capital:"ベルリン",iso2:"DE",lat:52.52,lng:13.40},
+  {ja:"ギリシャ",en:"Greece",capital:"アテネ",iso2:"GR",lat:37.98,lng:23.73},
+  {ja:"ハンガリー",en:"Hungary",capital:"ブダペスト",iso2:"HU",lat:47.50,lng:19.04},
+  {ja:"アイスランド",en:"Iceland",capital:"レイキャビク",iso2:"IS",lat:64.15,lng:-21.94},
+  {ja:"アイルランド",en:"Ireland",capital:"ダブリン",iso2:"IE",lat:53.35,lng:-6.26},
+  {ja:"イタリア",en:"Italy",capital:"ローマ",iso2:"IT",lat:41.90,lng:12.50},
+  {ja:"ラトビア",en:"Latvia",capital:"リガ",iso2:"LV",lat:56.95,lng:24.11},
+  {ja:"リヒテンシュタイン",en:"Liechtenstein",capital:"ファドゥーツ",iso2:"LI",lat:47.14,lng:9.52},
+  {ja:"リトアニア",en:"Lithuania",capital:"ビリニュス",iso2:"LT",lat:54.69,lng:25.28},
+  {ja:"ルクセンブルク",en:"Luxembourg",capital:"ルクセンブルク市",iso2:"LU",lat:49.61,lng:6.13},
+  {ja:"マルタ",en:"Malta",capital:"バレッタ",iso2:"MT",lat:35.90,lng:14.51},
+  {ja:"モルドバ",en:"Moldova",capital:"キシナウ",iso2:"MD",lat:47.01,lng:28.86},
+  {ja:"モナコ",en:"Monaco",capital:"モナコ",iso2:"MC",lat:43.73,lng:7.42},
+  {ja:"モンテネグロ",en:"Montenegro",capital:"ポドゴリツァ",iso2:"ME",lat:42.44,lng:19.26},
+  {ja:"オランダ",en:"Netherlands",capital:"アムステルダム",iso2:"NL",lat:52.37,lng:4.90},
+  {ja:"北マケドニア",en:"North Macedonia",capital:"スコピエ",iso2:"MK",lat:41.99,lng:21.43,alt:["Macedonia"]},
+  {ja:"ノルウェー",en:"Norway",capital:"オスロ",iso2:"NO",lat:59.91,lng:10.75},
+  {ja:"ポーランド",en:"Poland",capital:"ワルシャワ",iso2:"PL",lat:52.23,lng:21.01},
+  {ja:"ポルトガル",en:"Portugal",capital:"リスボン",iso2:"PT",lat:38.72,lng:-9.14},
+  {ja:"ルーマニア",en:"Romania",capital:"ブカレスト",iso2:"RO",lat:44.43,lng:26.10},
+  {ja:"ロシア",en:"Russia",capital:"モスクワ",iso2:"RU",lat:55.75,lng:37.62},
+  {ja:"サンマリノ",en:"San Marino",capital:"サンマリノ",iso2:"SM",lat:43.94,lng:12.45},
+  {ja:"セルビア",en:"Serbia",capital:"ベオグラード",iso2:"RS",lat:44.79,lng:20.45},
+  {ja:"スロバキア",en:"Slovakia",capital:"ブラチスラバ",iso2:"SK",lat:48.15,lng:17.11},
+  {ja:"スロベニア",en:"Slovenia",capital:"リュブリャナ",iso2:"SI",lat:46.06,lng:14.51},
+  {ja:"スペイン",en:"Spain",capital:"マドリード",iso2:"ES",lat:40.42,lng:-3.70},
+  {ja:"スウェーデン",en:"Sweden",capital:"ストックホルム",iso2:"SE",lat:59.33,lng:18.06},
+  {ja:"スイス",en:"Switzerland",capital:"ベルン",iso2:"CH",lat:46.95,lng:7.45},
+  {ja:"ウクライナ",en:"Ukraine",capital:"キーウ",iso2:"UA",lat:50.45,lng:30.52},
+  {ja:"イギリス",en:"United Kingdom",capital:"ロンドン",iso2:"GB",lat:51.51,lng:-0.13},
+  {ja:"アンティグア・バーブーダ",en:"Antigua and Barbuda",capital:"セントジョンズ",iso2:"AG",lat:17.13,lng:-61.85,alt:["Antigua and Barb."]},
+  {ja:"バハマ",en:"Bahamas",capital:"ナッソー",iso2:"BS",lat:25.05,lng:-77.36},
+  {ja:"バルバドス",en:"Barbados",capital:"ブリッジタウン",iso2:"BB",lat:13.10,lng:-59.62},
+  {ja:"ベリーズ",en:"Belize",capital:"ベルモパン",iso2:"BZ",lat:17.25,lng:-88.77},
+  {ja:"カナダ",en:"Canada",capital:"オタワ",iso2:"CA",lat:45.42,lng:-75.70},
+  {ja:"コスタリカ",en:"Costa Rica",capital:"サンホセ",iso2:"CR",lat:9.93,lng:-84.08},
+  {ja:"キューバ",en:"Cuba",capital:"ハバナ",iso2:"CU",lat:23.13,lng:-82.38},
+  {ja:"ドミニカ国",en:"Dominica",capital:"ロゾー",iso2:"DM",lat:15.30,lng:-61.39},
+  {ja:"ドミニカ共和国",en:"Dominican Republic",capital:"サントドミンゴ",iso2:"DO",lat:18.49,lng:-69.94,alt:["Dominican Rep."]},
+  {ja:"エルサルバドル",en:"El Salvador",capital:"サンサルバドル",iso2:"SV",lat:13.69,lng:-89.22},
+  {ja:"グレナダ",en:"Grenada",capital:"セントジョージズ",iso2:"GD",lat:12.05,lng:-61.75},
+  {ja:"グアテマラ",en:"Guatemala",capital:"グアテマラシティ",iso2:"GT",lat:14.63,lng:-90.51},
+  {ja:"ハイチ",en:"Haiti",capital:"ポルトープランス",iso2:"HT",lat:18.59,lng:-72.31},
+  {ja:"ホンジュラス",en:"Honduras",capital:"テグシガルパ",iso2:"HN",lat:14.10,lng:-87.22},
+  {ja:"ジャマイカ",en:"Jamaica",capital:"キングストン",iso2:"JM",lat:17.97,lng:-76.79},
+  {ja:"メキシコ",en:"Mexico",capital:"メキシコシティ",iso2:"MX",lat:19.43,lng:-99.13},
+  {ja:"ニカラグア",en:"Nicaragua",capital:"マナグア",iso2:"NI",lat:12.11,lng:-86.24},
+  {ja:"パナマ",en:"Panama",capital:"パナマシティ",iso2:"PA",lat:8.98,lng:-79.52},
+  {ja:"セントクリストファー・ネービス",en:"Saint Kitts and Nevis",capital:"バセテール",iso2:"KN",lat:17.30,lng:-62.72,alt:["St. Kitts and Nevis"]},
+  {ja:"セントルシア",en:"Saint Lucia",capital:"カストリーズ",iso2:"LC",lat:14.01,lng:-60.99,alt:["St. Lucia"]},
+  {ja:"セントビンセント・グレナディーン諸島",en:"Saint Vincent and the Grenadines",capital:"キングスタウン",iso2:"VC",lat:13.16,lng:-61.22,alt:["St. Vin. and Gren."]},
+  {ja:"トリニダード・トバゴ",en:"Trinidad and Tobago",capital:"ポートオブスペイン",iso2:"TT",lat:10.65,lng:-61.52},
+  {ja:"アメリカ合衆国",en:"United States",capital:"ワシントンD.C.",iso2:"US",lat:38.90,lng:-77.04,alt:["United States of America"]},
+  {ja:"アルゼンチン",en:"Argentina",capital:"ブエノスアイレス",iso2:"AR",lat:-34.60,lng:-58.38},
+  {ja:"ボリビア",en:"Bolivia",capital:"スクレ",iso2:"BO",lat:-19.03,lng:-65.26},
+  {ja:"ブラジル",en:"Brazil",capital:"ブラジリア",iso2:"BR",lat:-15.79,lng:-47.88},
+  {ja:"チリ",en:"Chile",capital:"サンティアゴ",iso2:"CL",lat:-33.45,lng:-70.65},
+  {ja:"コロンビア",en:"Colombia",capital:"ボゴタ",iso2:"CO",lat:4.71,lng:-74.07},
+  {ja:"エクアドル",en:"Ecuador",capital:"キト",iso2:"EC",lat:-0.23,lng:-78.51},
+  {ja:"ガイアナ",en:"Guyana",capital:"ジョージタウン",iso2:"GY",lat:6.80,lng:-58.16},
+  {ja:"パラグアイ",en:"Paraguay",capital:"アスンシオン",iso2:"PY",lat:-25.28,lng:-57.63},
+  {ja:"ペルー",en:"Peru",capital:"リマ",iso2:"PE",lat:-12.05,lng:-77.04},
+  {ja:"スリナム",en:"Suriname",capital:"パラマリボ",iso2:"SR",lat:5.87,lng:-55.17},
+  {ja:"ウルグアイ",en:"Uruguay",capital:"モンテビデオ",iso2:"UY",lat:-34.90,lng:-56.19},
+  {ja:"ベネズエラ",en:"Venezuela",capital:"カラカス",iso2:"VE",lat:10.49,lng:-66.88},
+  {ja:"オーストラリア",en:"Australia",capital:"キャンベラ",iso2:"AU",lat:-35.28,lng:149.13},
+  {ja:"フィジー",en:"Fiji",capital:"スバ",iso2:"FJ",lat:-18.14,lng:178.44},
+  {ja:"キリバス",en:"Kiribati",capital:"タラワ",iso2:"KI",lat:1.33,lng:172.98},
+  {ja:"マーシャル諸島",en:"Marshall Islands",capital:"マジュロ",iso2:"MH",lat:7.12,lng:171.19},
+  {ja:"ミクロネシア連邦",en:"Micronesia",capital:"パリキール",iso2:"FM",lat:6.92,lng:158.16,alt:["Micronesia, Federated States of"]},
+  {ja:"ナウル",en:"Nauru",capital:"ヤレン",iso2:"NR",lat:-0.55,lng:166.92},
+  {ja:"ニュージーランド",en:"New Zealand",capital:"ウェリントン",iso2:"NZ",lat:-41.29,lng:174.78},
+  {ja:"パラオ",en:"Palau",capital:"ンゲルルムッド",iso2:"PW",lat:7.50,lng:134.62},
+  {ja:"パプアニューギニア",en:"Papua New Guinea",capital:"ポートモレスビー",iso2:"PG",lat:-9.48,lng:147.15},
+  {ja:"サモア",en:"Samoa",capital:"アピア",iso2:"WS",lat:-13.83,lng:-171.76},
+  {ja:"ソロモン諸島",en:"Solomon Islands",capital:"ホニアラ",iso2:"SB",lat:-9.43,lng:159.95,alt:["Solomon Is."]},
+  {ja:"トンガ",en:"Tonga",capital:"ヌクアロファ",iso2:"TO",lat:-21.14,lng:-175.20},
+  {ja:"ツバル",en:"Tuvalu",capital:"フナフティ",iso2:"TV",lat:-8.52,lng:179.20},
+  {ja:"バヌアツ",en:"Vanuatu",capital:"ポートビラ",iso2:"VU",lat:-17.73,lng:168.32},
+].sort((a, b) => a.ja.localeCompare(b.ja, 'ja'));
+
+const COUNTRIES_BY_JA = COUNTRIES; // 上ですでにカタカナ(五十音)順
+const COUNTRIES_BY_EN = [...COUNTRIES].sort((a, b) => a.en.localeCompare(b.en));
+
+/* ---------------------------------------------------------------------- */
+/* ユーティリティ                                                          */
+/* ---------------------------------------------------------------------- */
+
+function flagEmoji(iso2) {
+  return iso2.toUpperCase().replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0)));
+}
+
+// TopoJSON (world-atlas) を GeoJSON FeatureCollection に自前で変換
+function topoToGeo(topology, objectName) {
+  const { arcs, transform } = topology;
+  const [sx, sy] = transform ? transform.scale : [1, 1];
+  const [tx, ty] = transform ? transform.translate : [0, 0];
+
+  function decodeArc(i) {
+    const reversed = i < 0;
+    const arc = arcs[reversed ? ~i : i];
+    let x = 0, y = 0;
+    const coords = arc.map(([dx, dy]) => {
+      x += dx; y += dy;
+      return [x * sx + tx, y * sy + ty];
+    });
+    return reversed ? coords.slice().reverse() : coords;
+  }
+
+  function arcsToRing(indices) {
+    let ring = [];
+    indices.forEach((idx, i) => {
+      const seg = decodeArc(idx);
+      ring = ring.concat(i === 0 ? seg : seg.slice(1));
+    });
+    return ring;
+  }
+
+  function geometry(g) {
+    if (g.type === 'Polygon') return g.arcs.map(arcsToRing);
+    if (g.type === 'MultiPolygon') return g.arcs.map(poly => poly.map(arcsToRing));
+    return null;
+  }
+
+  const obj = topology.objects[objectName];
+  return {
+    type: 'FeatureCollection',
+    features: obj.geometries
+      .filter(g => g.type === 'Polygon' || g.type === 'MultiPolygon')
+      .map(g => ({
+        type: 'Feature',
+        properties: g.properties || {},
+        geometry: { type: g.type, coordinates: geometry(g) }
+      }))
+  };
+}
+
+function normalizeName(s) {
+  return (s || '').toLowerCase().replace(/[^a-z]/g, '');
+}
+
+/* ---------------------------------------------------------------------- */
+/* 状態                                                                    */
+/* ---------------------------------------------------------------------- */
+const WIDTH = 960, HEIGHT = 500;
+const CENTER_LON = 139.6503; // 日本(東京)を中心に据える経度
+const FALLBACK_LAT_MIN = -58, FALLBACK_LAT_MAX = 84; // 南極大陸を除いた緯度帯
+let world = null;          // GeoJSON (海岸線。読み込めない場合は null のまま)
+let mapStatus = 'loading'; // loading | ready | error
+let selected = null;
+let pathGen = null;
+let landPaths = []; // {feature, el}
+
+/* 自前のメルカトル投影(外部データに依存しない・常に使える) */
+function wrapDeg(d) { return ((d + 180) % 360 + 360) % 360 - 180; }
+function mercY(latDeg) {
+  const phi = (latDeg * Math.PI) / 180;
+  return Math.log(Math.tan(Math.PI / 4 + phi / 2));
+}
+const FALLBACK_Y_TOP = mercY(FALLBACK_LAT_MAX);
+const FALLBACK_Y_BOTTOM = mercY(FALLBACK_LAT_MIN);
+const FALLBACK_Y_MID = (FALLBACK_Y_TOP + FALLBACK_Y_BOTTOM) / 2;
+const FALLBACK_K = Math.min(
+  WIDTH / (2 * Math.PI),
+  (HEIGHT - 20) / (FALLBACK_Y_TOP - FALLBACK_Y_BOTTOM)
+);
+function fallbackProjection([lng, lat]) {
+  const dLambda = (wrapDeg(lng - CENTER_LON) * Math.PI) / 180;
+  const x = WIDTH / 2 + FALLBACK_K * dLambda;
+  const y = HEIGHT / 2 - FALLBACK_K * (mercY(lat) - FALLBACK_Y_MID);
+  return [x, y];
+}
+
+// 実際に使う投影。初期値はフォールバック(海岸線データが届き次第、より正確なものに差し替える)
+let projection = fallbackProjection;
+
+/* DOM要素 */
+const el = {
+  root: document.getElementById('waaRoot'),
+  search: document.getElementById('waaSearch'),
+  dropdown: document.getElementById('waaDropdown'),
+  placeholder: document.getElementById('waaPlaceholder'),
+  card: document.getElementById('waaCard'),
+  flag: document.getElementById('waaFlag'),
+  nameEn: document.getElementById('waaNameEn'),
+  nameJa: document.getElementById('waaNameJa'),
+  capital: document.getElementById('waaCapital'),
+  coords: document.getElementById('waaCoords'),
+  iso: document.getElementById('waaIso'),
+  playBtn: document.getElementById('waaPlayBtn'),
+  anthemStatus: document.getElementById('waaAnthemStatus'),
+  anthemResult: document.getElementById('waaAnthemResult'),
+  anthemTitle: document.getElementById('waaAnthemTitle'),
+  anthemReset: document.getElementById('waaAnthemReset'),
+  audio: document.getElementById('waaAudio'),
+  mapNotice: document.getElementById('waaMapNotice'),
+  sortJa: document.getElementById('waaSortJa'),
+  sortEn: document.getElementById('waaSortEn'),
+  linkWiki: document.getElementById('waaLinkWiki'),
+  linkGov: document.getElementById('waaLinkGov'),
+  linkEmbassy: document.getElementById('waaLinkEmbassy'),
+  svg: document.getElementById('waaSvg'),
+  mapCaption: document.getElementById('waaMapCaption'),
+};
+
+const svgNS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(svgNS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+/* ---------------------------------------------------------------------- */
+/* 地図描画: まず経緯線だけで即座に描画し、常にマーカーが機能するようにする      */
+/* ---------------------------------------------------------------------- */
+function renderGraticuleOnly() {
+  el.svg.innerHTML = '';
+  landPaths = [];
+
+  // 経線 (縦線) : 20度刻み
+  for (let lon = -180; lon <= 180; lon += 20) {
+    const x = projection([CENTER_LON + lon, 0])[0];
+    if (x >= -1 && x <= WIDTH + 1) {
+      el.svg.appendChild(svgEl('line', { class: 'waa-grat', x1: x, y1: 0, x2: x, y2: HEIGHT }));
+    }
+  }
+  // 緯線 (横線) : 20度刻み
+  for (let lat = -60; lat <= 80; lat += 20) {
+    const y = projection([CENTER_LON, lat])[1];
+    if (y >= -1 && y <= HEIGHT + 1) {
+      el.svg.appendChild(svgEl('line', { class: 'waa-grat', x1: 0, y1: y, x2: WIDTH, y2: y }));
+    }
+  }
+
+  const markerGroup = svgEl('g', { id: 'waaMarkerGroup' });
+  el.svg.appendChild(markerGroup);
+}
+
+function renderMap() {
+  el.svg.innerHTML = '';
+  landPaths = [];
+
+  // 天球アウトライン
+  try {
+    const outlineD = pathGen({ type: 'Sphere' });
+    if (outlineD) el.svg.appendChild(svgEl('path', { class: 'waa-outline', d: outlineD }));
+  } catch (e) {}
+
+  // 経緯線
+  const graticule = d3.geoGraticule().step([20, 20])();
+  el.svg.appendChild(svgEl('path', { class: 'waa-grat', d: pathGen(graticule) }));
+
+  // 陸地
+  world.features.forEach(f => {
+    const d = pathGen(f);
+    if (!d) return;
+    const p = svgEl('path', { class: 'waa-land', d });
+    el.svg.appendChild(p);
+    landPaths.push({ feature: f, el: p });
+  });
+
+  // マーカー用グループ(初期は空)
+  const markerGroup = svgEl('g', { id: 'waaMarkerGroup' });
+  el.svg.appendChild(markerGroup);
+}
+
+// 起動直後、外部データを待たずにひとまず経緯線だけ描いておく
+renderGraticuleOnly();
+
+/* ---------------------------------------------------------------------- */
+/* 海岸線データの読み込み(失敗してもマーカー機能は損なわれない)              */
+/* ---------------------------------------------------------------------- */
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+  .then(r => { if (!r.ok) throw new Error('map fetch failed'); return r.json(); })
+  .then(topo => {
+    const geo = topoToGeo(topo, 'countries');
+    // 南極大陸を除外(メルカトル図法では無限に引き伸ばされ、表示上も不要なため)
+    geo.features = geo.features.filter(f => f.properties.name !== 'Antarctica');
+    world = geo;
+    // 日本を中心とした太平洋中心の地図にする(中央経線を回転)
+    projection = d3.geoMercator().rotate([-CENTER_LON, 0]).fitSize([WIDTH, HEIGHT - 20], world);
+    pathGen = d3.geoPath(projection);
+    mapStatus = 'ready';
+    renderMap();
+    if (selected) updateSelection();
+  })
+  .catch(() => {
+    mapStatus = 'error';
+    // projection はフォールバックのまま = マーカーは引き続き正しく表示される
+    el.mapNotice.classList.add('show');
+    if (selected) updateSelection();
+  });
+
+function findMatchedFeature(country) {
+  if (!world || !country) return null;
+  const candidates = [country.en, ...(country.alt || [])].map(normalizeName);
+  return world.features.find(f => {
+    const name = normalizeName(f.properties.name);
+    if (!name) return false;
+    return candidates.some(c => name === c || name.includes(c) || c.includes(name));
+  }) || null;
+}
+
+function updateSelection() {
+  // ハイライト解除
+  landPaths.forEach(lp => lp.el.classList.remove('highlight'));
+
+  const matched = findMatchedFeature(selected);
+  if (matched) {
+    const lp = landPaths.find(x => x.feature === matched);
+    if (lp) lp.el.classList.add('highlight');
+  }
+
+  let markerGroup = document.getElementById('waaMarkerGroup');
+  if (!markerGroup) {
+    // 経緯線描画のやり直し等でグループが失われていた場合の保険
+    markerGroup = svgEl('g', { id: 'waaMarkerGroup' });
+    el.svg.appendChild(markerGroup);
+  } else {
+    markerGroup.innerHTML = '';
+  }
+
+  const p = projection([selected.lng, selected.lat]);
+  if (p && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
+    const [x, y] = p;
+    markerGroup.appendChild(svgEl('line', { class: 'waa-crosshair', x1: 0, y1: y, x2: WIDTH, y2: y }));
+    markerGroup.appendChild(svgEl('line', { class: 'waa-crosshair', x1: x, y1: 0, x2: x, y2: HEIGHT }));
+    markerGroup.appendChild(svgEl('circle', { class: 'waa-pin-ring', cx: x, cy: y, r: 4 }));
+    markerGroup.appendChild(svgEl('circle', { class: 'waa-pin-dot', cx: x, cy: y, r: 4.5 }));
+  }
+
+  el.mapCaption.textContent = `${selected.ja}（${selected.capital}） ― ${selected.lat.toFixed(2)}°, ${selected.lng.toFixed(2)}°`;
+  el.mapCaption.classList.add('show');
+}
+
+/* ---------------------------------------------------------------------- */
+/* 検索コンボボックス                                                       */
+/* ---------------------------------------------------------------------- */
+let sortMode = 'ja'; // 'ja' (カタカナ順) | 'en' (アルファベット順)
+let filtered = COUNTRIES_BY_JA;
+let activeIdx = -1;
+
+function baseList() {
+  return sortMode === 'en' ? COUNTRIES_BY_EN : COUNTRIES_BY_JA;
+}
+
+function renderDropdown() {
+  el.dropdown.innerHTML = '';
+  if (filtered.length === 0) {
+    const d = document.createElement('div');
+    d.className = 'waa-empty';
+    d.textContent = '一致する国が見つかりません。';
+    el.dropdown.appendChild(d);
+    return;
+  }
+  filtered.forEach((c, i) => {
+    const row = document.createElement('div');
+    row.className = 'waa-option' + (i === activeIdx ? ' active' : '');
+    row.dataset.idx = String(i);
+    row.innerHTML =
+      `<span class="waa-option-flag">${flagEmoji(c.iso2)}</span><span>${c.ja}</span><span class="waa-option-en">${c.en}</span>`;
+    // ハイライトの更新のみ行い、リストの再構築はしない
+    // (再構築するとクリック対象の要素ごと差し替わり、クリックが取りこぼされるため)
+    row.addEventListener('mouseenter', () => setActiveIdx(i));
+    row.addEventListener('mousedown', (e) => {
+      // 「ドロップダウン外クリックで閉じる」処理より先に選択を確定させる
+      e.preventDefault();
+      selectCountry(c);
+    });
+    el.dropdown.appendChild(row);
+  });
+}
+
+function setActiveIdx(i) {
+  if (i === activeIdx) return;
+  const prev = el.dropdown.querySelector(`.waa-option[data-idx="${activeIdx}"]`);
+  if (prev) prev.classList.remove('active');
+  activeIdx = i;
+  const next = el.dropdown.querySelector(`.waa-option[data-idx="${activeIdx}"]`);
+  if (next) next.classList.add('active');
+}
+
+function openDropdown() {
+  el.dropdown.classList.add('open');
+}
+function closeDropdown() {
+  el.dropdown.classList.remove('open');
+}
+
+function applyFilter() {
+  const q = el.search.value.trim();
+  const list = baseList();
+  if (!q) {
+    filtered = list;
+  } else {
+    const ql = q.toLowerCase();
+    filtered = list.filter(c => c.ja.includes(q) || c.en.toLowerCase().includes(ql) || c.capital.includes(q));
+  }
+  activeIdx = 0;
+  renderDropdown();
+}
+
+function setSortMode(mode) {
+  if (sortMode === mode) return;
+  sortMode = mode;
+  el.sortJa.classList.toggle('active', mode === 'ja');
+  el.sortEn.classList.toggle('active', mode === 'en');
+  applyFilter();
+}
+
+el.sortJa.addEventListener('click', () => setSortMode('ja'));
+el.sortEn.addEventListener('click', () => setSortMode('en'));
+
+el.search.addEventListener('input', () => {
+  stopAnthemPlayback();
+  applyFilter();
+  openDropdown();
+});
+el.search.addEventListener('focus', () => {
+  stopAnthemPlayback();
+  applyFilter();
+  openDropdown();
+});
+el.search.addEventListener('keydown', e => {
+  if (!el.dropdown.classList.contains('open') && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+    applyFilter();
+    openDropdown();
+    return;
+  }
+  if (!el.dropdown.classList.contains('open')) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    setActiveIdx(Math.min(activeIdx + 1, filtered.length - 1));
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    setActiveIdx(Math.max(activeIdx - 1, 0));
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (filtered[activeIdx]) selectCountry(filtered[activeIdx]);
+  } else if (e.key === 'Escape') {
+    closeDropdown();
+  }
+});
+
+document.addEventListener('mousedown', e => {
+  if (!el.root.contains(e.target)) closeDropdown();
+});
+
+/* ---------------------------------------------------------------------- */
+/* 国選択                                                                  */
+/* ---------------------------------------------------------------------- */
+function selectCountry(c) {
+  selected = c;
+  el.search.value = '';
+  applyFilter();
+  closeDropdown();
+
+  el.placeholder.classList.add('hide');
+  el.card.classList.add('show');
+
+  el.flag.textContent = flagEmoji(c.iso2);
+  el.nameEn.textContent = c.en;
+  el.nameJa.textContent = c.ja;
+  el.capital.textContent = c.capital;
+  el.coords.textContent = `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)}`;
+  el.iso.textContent = c.iso2;
+
+  el.linkWiki.href = `https://ja.wikipedia.org/wiki/${encodeURIComponent(c.ja)}`;
+  el.linkGov.href = `https://www.google.com/search?q=${encodeURIComponent(c.en + ' official government website')}`;
+  el.linkEmbassy.href = `https://www.google.com/search?q=${encodeURIComponent('Embassy of ' + c.en + ' in Japan')}`;
+
+  resetAnthem();
+
+  // projection は常に利用可能(フォールバックまたは海岸線データ由来)なので
+  // 地図の読み込み状況に関わらず、必ず位置(マーカー)を更新する
+  updateSelection();
+}
+
+/* ---------------------------------------------------------------------- */
+/* 国歌再生 (Wikimedia Commons 検索)                                        */
+/* ---------------------------------------------------------------------- */
+// 検索欄を操作して他の国を探し始めたら、再生中の国歌を止める
+// (表示や検索結果自体はそのまま残すので、続きから再生し直すことも可能)
+function stopAnthemPlayback() {
+  if (!el.audio.paused) el.audio.pause();
+}
+
+function resetAnthem() {
+  el.playBtn.style.display = 'inline-flex';
+  el.playBtn.disabled = false;
+  el.playBtn.textContent = '♪ 国歌を再生';
+  el.anthemStatus.classList.remove('show');
+  el.anthemStatus.textContent = '';
+  el.anthemResult.classList.remove('show');
+  el.audio.classList.remove('show');
+  el.audio.pause();
+  el.audio.currentTime = 0;
+  el.audio.removeAttribute('src');
+  el.audio.load();
+}
+
+async function playAnthem() {
+  if (!selected) return;
+  const requestedFor = selected; // 検索対象を記録し、結果が返る前に別の国が選ばれた場合は破棄する
+  el.playBtn.disabled = true;
+  el.playBtn.textContent = '検索中…';
+  el.anthemStatus.classList.remove('show');
+  el.anthemResult.classList.remove('show');
+
+  try {
+    const searchTerm = `intitle:"national anthem" ${selected.en}`;
+    const apiUrl =
+      'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6' +
+      `&gsrsearch=${encodeURIComponent(searchTerm)}&gsrlimit=10&prop=imageinfo&iiprop=url%7Cmime&format=json&origin=*`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) throw new Error('search failed');
+    const data = await res.json();
+    if (selected !== requestedFor) return; // その間に別の国が選ばれていたら何もしない
+
+    const pages = data && data.query && data.query.pages ? Object.values(data.query.pages) : [];
+    const audioPage = pages.find(p => {
+      const info = p.imageinfo && p.imageinfo[0];
+      return info && info.mime && info.mime.indexOf('audio/') === 0;
+    });
+
+    if (!audioPage) {
+      el.playBtn.style.display = 'inline-flex';
+      el.playBtn.disabled = false;
+      el.playBtn.textContent = '♪ 国歌を再生';
+      el.anthemStatus.textContent = '音源が見つかりませんでした。Wikimedia Commons で直接検索してみてください。';
+      el.anthemStatus.classList.add('show');
+      return;
+    }
+
+    const info = audioPage.imageinfo[0];
+    const title = audioPage.title.replace(/^File:/, '');
+
+    el.playBtn.style.display = 'none';
+    el.anthemTitle.textContent = title;
+    el.anthemResult.classList.add('show');
+    el.audio.classList.add('show');
+    el.audio.src = info.url;
+    const p = el.audio.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {
+    if (selected !== requestedFor) return; // 破棄済みなのでエラー表示も出さない
+    el.playBtn.style.display = 'inline-flex';
+    el.playBtn.disabled = false;
+    el.playBtn.textContent = '♪ 国歌を再生';
+    el.anthemStatus.textContent = '読み込みに失敗しました。もう一度お試しください。';
+    el.anthemStatus.classList.add('show');
+  }
+}
+
+el.playBtn.addEventListener('click', playAnthem);
+el.anthemReset.addEventListener('click', resetAnthem);
+
+/* 初期描画 */
+applyFilter();
+</script>
+</body>
+</html>
